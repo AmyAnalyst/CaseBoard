@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CaseBoard · 医疗案例分镜工作台</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;width:min(94%,960px);background:#f6f7f6;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;color:#172e38}
+header{display:flex;align-items:center;justify-content:space-between;padding:22px 0;border-bottom:1px solid #cad7d8;color:#116760}header b{font-size:20px}
+h1{font-size:clamp(24px,4vw,35px);margin:24px 0 5px}p{margin:5px 0 12px;color:#48636a}small,footer{font-size:13px;color:#4f656a}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 15px}
+button{padding:9px 15px;border:1px solid #bbcdcd;border-radius:8px;cursor:pointer;background:white;color:inherit;font:inherit}
+button[aria-pressed=true],#export{background:#09675d;color:white}button:disabled{opacity:.5;cursor:default}
+section{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+article,aside{background:white;border-radius:12px;border:1px solid #d8e0e0;padding:18px}
+h2,h3{font-size:18px;margin:0 0 8px}
+aside{margin:16px 0;background:#e3f3eb;color:#0d594d}aside.warn{color:#863614;background:#fff1e1}
+aside div{font-size:15px}
+#frames article{border-top:4px solid #11766e}
+#frames b{font-size:14px;color:#146b67}
+footer{margin:18px 0}#export{margin-top:14px}
+@media(max-width:670px){section{grid-template-columns:1fr}button{font-size:14px;padding:8px 11px}}
+</style>
+<header><b>CaseBoard</b><small>医疗 IP 编导工具 · 虚构案例</small></header>
+<h1>两次检查，如何把左右两侧讲清楚？</h1>
+<p>逐次核对口述与报告，检查侧别、尺寸和单位。切换样例查看哪些地方需要请医生确认。</p>
+<nav aria-label="选择演示情境"></nav>
+<section id="source"></section>
+<aside aria-live="polite"></aside>
+<section id="frames"></section>
+<button id="export">下载分镜审稿单</button>
+<footer>离线规则演示 · 仅使用页面生成的虚构样例 · 分镜为编导草稿，医学解读由医生补充和审核。</footer>
+<script id="rules">
+"use strict";
+function sample(mode){
+ const records=[
+  {name:"A · 初次检查",voice:"右侧 5 mm，左侧 0.8 cm",report:"左侧 8 mm，右侧 5 mm"},
+  {name:"B · 复查",voice:"左侧 9 mm，右侧 6 mm",report:"右侧 6 mm，左侧 9 mm"}
+ ];
+ if(mode===0)records[0].voice="右侧 8 mm，左侧 5 mm";
+ if(mode===1)records[1].voice="左侧 9 mm";
+ if(mode===2)records[1].voice+="，左侧 7 mm";
+ return records;
+}
+function parseLine(s){
+ const result={左:[],右:[]};
+ for(const m of s.matchAll(/([左右])侧\s*(\d+(?:\.\d+)?)\s*(cm|mm)/gi)){
+  result[m[1]].push(Number((Number(m[2])*(m[3].toLowerCase()==="cm"?10:1)).toFixed(6)));
+ }
+ return result;
+}
+function review(records){
+ const issues=[],captions=[];
+ for(const item of records){
+  const a=parseLine(item.voice),b=parseLine(item.report),values=[];
+  for(const side of ["左","右"]){
+   const x=a[side],y=b[side];
+   if(x.length!==1||y.length!==1||x[0]!==y[0]){
+    const reason=x.length>1||y.length>1?"同侧有多条记录，需要补充定位信息":!x.length||!y.length?"缺少尺寸，请核对原材料":"口述与报告尺寸不一致，请确认是否写反";
+    issues.push(item.name+" · "+side+"侧　"+reason+"。");
+   }else values.push(side+"侧 "+y[0]+" mm");
+  }
+  captions.push(values.join("，"));
+ }
+ const frames=issues.length?[]:[
+  ["00–05 秒","开场 · 报告局部特写","两份记录里都有左右两组数字，应该怎样对照？","编导提问"],
+  ["05–16 秒","首次检查 · 左右并排标注","先看第一次检查，"+captions[0]+"。",records[0].name],
+  ["16–27 秒","复查 · 保持左右顺序，切换数值","把复查结果放在相同的位置，"+captions[1]+"。",records[1].name],
+  ["27–35 秒","医生出镜 · 回答追问","除了尺寸，比较两次检查时还需要核实哪些信息？","医生待答"]
+ ];
+ return {issues,frames};
+}
+</script>
+<script>
+const el=t=>document.querySelector(t);
+function add(root,tag,text){
+ const n=document.createElement(tag);n.textContent=text;root.append(n);return n;
+}
+function render(mode){
+ document.querySelectorAll("nav button").forEach((b,i)=>b.setAttribute("aria-pressed",i===mode));
+ const records=sample(mode),{issues,frames}=review(records);
+ const info=el("aside"),source=el("#source"),panel=el("#frames");
+ [source,info,panel].forEach(node=>node.replaceChildren());
+ for(const row of records){
+  const a=add(source,"article","");
+  add(a,"h2",row.name);add(a,"small","医生口述转写");add(a,"p",row.voice);
+  add(a,"small","报告摘录");add(a,"div",row.report);
+ }
+ info.className=issues.length?"warn":"";
+ add(info,"h3",issues.length?"暂停出稿 · 需医生核对 "+issues.length+" 处":"两次记录的侧别与尺寸一致 · 生成 35 秒分镜草稿");
+ for(const issue of issues)add(info,"div",issue);
+ for(const [time,title,line,origin] of frames){
+  const a=add(panel,"article","");
+  add(a,"b",time);add(a,"h3",title);add(a,"p",line);add(a,"small","来源　"+origin);
+ }
+ const button=el("#export");button.disabled=!!issues.length;
+ button.onclick=()=>{
+  if(issues.length)return;
+  const link=document.createElement("a");
+  const text=["CaseBoard · 虚构案例 · 待医生审稿",...frames.map(r=>r.join("  |  ")),"医生意见 __________________"].join("\n\n");
+  link.href=URL.createObjectURL(new Blob(["\uFEFF",text],{type:"text/plain;charset=utf-8"}));
+  link.download="CaseBoard.txt";link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1500);
+ };
+}
+["左右写反","复查缺项","同侧多条","材料一致"].forEach((item,i)=>add(el("nav"),"button",item).onclick=()=>render(i));
+render(0);
+</script>
+</html>
